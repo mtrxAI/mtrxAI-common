@@ -76,3 +76,42 @@ fn room_id_alias_deserializes() {
         other => panic!("unexpected: {other:?}"),
     }
 }
+
+#[test]
+fn connect_messages_carry_cell_key_and_stay_compatible() {
+    // Older peers/servers send no cell key.
+    let old = r#"{"type":"respondconnectoffer","req_id":"r1","accept":true}"#;
+    match serde_json::from_str::<ProtocolMessage>(old).unwrap() {
+        ProtocolMessage::RespondConnectOffer { cell_e2ee, .. } => assert!(cell_e2ee.is_none()),
+        other => panic!("unexpected: {other:?}"),
+    }
+    let cell = serde_json::json!({"e2ee": {"protocol": "mtrxai-sealed-v1", "public_key": "AA", "key_id": "00", "path": "/mtrxai/v1/sealed"}});
+    let msg = ProtocolMessage::ConnectUpdate {
+        req_id: "r1".into(),
+        model: "m".into(),
+        status: "approved".into(),
+        provider_peer: Some("p".into()),
+        message: None,
+        provider_attestation_flags: None,
+        provider_cell_e2ee: Some(cell.clone()),
+    };
+    let json = serde_json::to_string(&msg).unwrap();
+    match serde_json::from_str::<ProtocolMessage>(&json).unwrap() {
+        ProtocolMessage::ConnectUpdate {
+            provider_cell_e2ee, ..
+        } => assert_eq!(provider_cell_e2ee, Some(cell)),
+        other => panic!("unexpected: {other:?}"),
+    }
+    let without = ProtocolMessage::ConnectUpdate {
+        req_id: "r1".into(),
+        model: "m".into(),
+        status: "failed".into(),
+        provider_peer: None,
+        message: None,
+        provider_attestation_flags: None,
+        provider_cell_e2ee: None,
+    };
+    assert!(!serde_json::to_string(&without)
+        .unwrap()
+        .contains("provider_cell_e2ee"));
+}
