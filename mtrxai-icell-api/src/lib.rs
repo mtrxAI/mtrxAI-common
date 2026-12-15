@@ -8,6 +8,8 @@ pub const MODELS_PULL_PATH: &str = "/mtrxai/v1/models/pull";
 pub const MODELS_LOAD_PATH: &str = "/mtrxai/v1/models/load";
 pub const MODELS_UNLOAD_PATH: &str = "/mtrxai/v1/models/unload";
 pub const MODELS_DELETE_PATH: &str = "/mtrxai/v1/models/delete";
+/// Sealed inference: body is an `mtrxai-sealed` envelope only the cell can open.
+pub const SEALED_PATH: &str = "/mtrxai/v1/sealed";
 
 pub mod paths {
     pub fn pull_job(job_id: &str) -> String {
@@ -48,6 +50,41 @@ pub struct CellInfo {
     pub admin_api: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// Public key for sealed (cell-terminated) end-to-end encryption.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub e2ee: Option<CellE2eeInfo>,
+    /// TEE evidence binding `e2ee.public_key` to the measured cell, when the cell runs in a CVM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attestation: Option<CellAttestation>,
+    /// True when inference routes require a bearer token.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inference_auth: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CellE2eeInfo {
+    /// Protocol label, e.g. `mtrxai-sealed-v1`.
+    pub protocol: String,
+    /// X25519 public key, base64.
+    pub public_key: String,
+    /// Short key id (first 8 bytes of SHA-256 of the key, hex).
+    pub key_id: String,
+    /// Path for sealed requests.
+    pub path: String,
+    /// Unix time after which the key is rotated out (a grace period follows).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CellAttestation {
+    /// configfs-tsm provider, e.g. `tdx_guest` or `sev_guest`.
+    pub provider: String,
+    /// Raw quote / report, base64.
+    pub evidence: String,
+    /// The 64-byte report_data committed in the evidence, base64
+    /// (`SHA-512("mtrxai-icell-attest-v1" || public_key)`).
+    pub report_data: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -117,5 +154,13 @@ mod tests {
     fn engine_parse() {
         assert_eq!(EngineKind::parse("Ollama"), Some(EngineKind::Ollama));
         assert_eq!(EngineKind::parse("llama.cpp"), Some(EngineKind::Llamacpp));
+    }
+
+    #[test]
+    fn cell_info_without_new_fields_still_parses() {
+        let raw = r#"{"engine":"llamacpp","inference_api":"openai","admin_api":"mtrxai/v1","version":"0.4.0"}"#;
+        let info: CellInfo = serde_json::from_str(raw).unwrap();
+        assert!(info.e2ee.is_none());
+        assert!(!info.inference_auth);
     }
 }
