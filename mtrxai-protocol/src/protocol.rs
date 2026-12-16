@@ -1,4 +1,5 @@
 use crate::peer::GpuHostStatus;
+use crate::webrtc::IceServerConfig;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -19,6 +20,9 @@ pub enum ProtocolMessage {
         cluster_name: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         required_attestation_flags: Option<u64>,
+        /// Short-lived STUN/TURN servers for cluster WebRTC (omitted when TURN disabled).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ice_servers: Option<Vec<IceServerConfig>>,
     },
     UpdatePeerInfo {
         lat: f64,
@@ -62,6 +66,10 @@ pub enum ProtocolMessage {
     RespondConnectOffer {
         req_id: String,
         accept: bool,
+        /// Provider's sealed inference cell (`{"e2ee": CellE2eeInfo, "attestation"?: ...}`),
+        /// relayed verbatim to the requester so it can encrypt to the cell, not the peer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cell_e2ee: Option<Value>,
     },
     ConnectUpdate {
         req_id: String,
@@ -73,6 +81,9 @@ pub enum ProtocolMessage {
         message: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         provider_attestation_flags: Option<u64>,
+        /// The approving provider's `RespondConnectOffer.cell_e2ee`, unchanged.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        provider_cell_e2ee: Option<Value>,
     },
     Route {
         to: String,

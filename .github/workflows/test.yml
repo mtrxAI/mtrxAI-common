@@ -24,5 +24,10 @@ jobs:
       - name: clippy
         run: cargo clippy --all-targets
 
+      - name: Install software TPM (mtrxai-tpm end-to-end tests)
+        run: sudo apt-get update -q && sudo apt-get install -y -q swtpm
+
       - name: Test common crates
+        env:
+          MTRXAI_REQUIRE_SWTPM: "1"
         run: cargo test
