@@ -99,7 +99,10 @@ pub enum AnalyzeMode {
 
 impl AnalyzeMode {
     pub fn needs_ocr(self) -> bool {
-        matches!(self, AnalyzeMode::Ocr | AnalyzeMode::OcrLlm | AnalyzeMode::OcrTextLlm)
+        matches!(
+            self,
+            AnalyzeMode::Ocr | AnalyzeMode::OcrLlm | AnalyzeMode::OcrTextLlm
+        )
     }
     pub fn needs_llm(self) -> bool {
         !matches!(self, AnalyzeMode::Ocr)
@@ -150,7 +153,11 @@ mod tests {
 
     #[test]
     fn detection_box_field_name() {
-        let d = Detection { label: "cup".into(), score: 0.9, bbox: [0.1, 0.2, 0.3, 0.4] };
+        let d = Detection {
+            label: "cup".into(),
+            score: 0.9,
+            bbox: [0.1, 0.2, 0.3, 0.4],
+        };
         let v = serde_json::to_value(&d).unwrap();
         assert_eq!(v["box"], json!([0.1f32, 0.2f32, 0.3f32, 0.4f32]));
         assert_eq!(serde_json::from_value::<Detection>(v).unwrap(), d);
@@ -174,7 +181,13 @@ mod tests {
 
     #[test]
     fn optional_fields_are_omitted() {
-        let r = DetectRequest { image_b64: "x".into(), mime: None, score_threshold: None, max_detections: None, classes: None };
+        let r = DetectRequest {
+            image_b64: "x".into(),
+            mime: None,
+            score_threshold: None,
+            max_detections: None,
+            classes: None,
+        };
         assert_eq!(serde_json::to_value(&r).unwrap(), json!({"image_b64": "x"}));
     }
 }
