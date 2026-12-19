@@ -21,7 +21,12 @@ pub fn strip_bearer(header_value: &str) -> &str {
 }
 
 /// Verify a Bearer Authorization header against an expected token.
+/// An empty `expected` never matches: callers must treat "no token configured"
+/// explicitly instead of accepting an empty header.
 pub fn verify_bearer_token(header_value: Option<&str>, expected: &str) -> bool {
+    if expected.trim().is_empty() {
+        return false;
+    }
     let Some(raw) = header_value else {
         return false;
     };
@@ -29,7 +34,11 @@ pub fn verify_bearer_token(header_value: Option<&str>, expected: &str) -> bool {
 }
 
 /// Verify a raw header value (e.g. `x-admin-key`) against an expected secret.
+/// An empty `expected` never matches (see `verify_bearer_token`).
 pub fn verify_header_token(provided: Option<&str>, expected: &str) -> bool {
+    if expected.trim().is_empty() {
+        return false;
+    }
     let Some(raw) = provided else {
         return false;
     };
@@ -45,5 +54,13 @@ mod tests {
         assert!(verify_bearer_token(Some("Bearer secret"), "secret"));
         assert!(!verify_bearer_token(Some("Bearer other"), "secret"));
         assert!(!verify_bearer_token(None, "secret"));
+    }
+
+    #[test]
+    fn empty_expected_never_matches() {
+        assert!(!verify_bearer_token(Some("Bearer "), ""));
+        assert!(!verify_bearer_token(Some(""), ""));
+        assert!(!verify_header_token(Some(""), ""));
+        assert!(!verify_header_token(Some("  "), " "));
     }
 }
