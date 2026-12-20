@@ -1,0 +1,61 @@
+/* Shared base + component styles for peer v2 / server v1 dashboards. */
+[x-cloak] { display: none !important; }
+html { color-scheme: dark; }
+::selection { background: rgba(59, 130, 246, 0.35); color: var(--color-text-strong); }
+
+/* Scrollbars: thin and dark everywhere. */
+* { scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 9999px; }
+*::-webkit-scrollbar-thumb:hover { background: var(--color-subtle); }
+
+/* Form controls: one focus treatment for every text input, select and textarea. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea {
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent-soft);
+}
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+input:disabled, select:disabled, textarea:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* Tables: left-aligned, medium-weight headers unless a utility says otherwise. */
+th { text-align: left; font-weight: 500; }
+
+/* Icon buttons. */
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.375rem;
+  padding: 0.375rem;
+  transition: background-color 0.15s, color 0.15s;
+}
+.btn-icon svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+.btn-icon:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-icon-ghost { color: #c5cad3; }
+.btn-icon-ghost:hover:not(:disabled) { background: var(--color-card-raised); color: var(--color-text); }
+.btn-icon-primary { background: var(--color-accent); color: #fff; }
+.btn-icon-primary:hover:not(:disabled) { background: var(--color-accent-hover); }
+.btn-icon-success { color: var(--color-success); }
+.btn-icon-success:hover:not(:disabled) { background: rgba(52, 211, 153, 0.15); }
+.btn-icon-warn { color: var(--color-warning); }
+.btn-icon-warn:hover:not(:disabled) { background: rgba(251, 191, 36, 0.12); }
+.btn-icon-danger { color: var(--color-danger); }
+.btn-icon-danger:hover:not(:disabled) { background: rgba(248, 113, 113, 0.12); }
+
+/* Page stack: vertical rhythm that ignores Alpine x-show-hidden siblings
+   (Tailwind space-y-* adds a top gap when the first child is display:none). */
+.page-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-content: start; }

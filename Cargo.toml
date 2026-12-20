@@ -5,5 +5,7 @@ members = [
     "mtrxai-protocol",
     "mtrxai-icell-api",
     "mtrxai-auth",
+    "mtrxai-sealed",
+    "mtrxai-tpm",
 ]
 resolver = "2"
