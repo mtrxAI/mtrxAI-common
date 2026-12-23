@@ -103,6 +103,10 @@ pub enum ProtocolMessage {
         bytes_sent: u64,
         bytes_received: u64,
         duration_ms: u64,
+        /// The reporting peer's signature over the counts above
+        /// (`mtrxai_attestation::usage_receipt::ReceiptSignature`). Older peers omit it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        receipt: Option<Value>,
     },
     RequestModelStart {
         req_id: String,
