@@ -20,6 +20,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 
+pub mod challenge;
+pub mod ima;
+
 pub const PROVIDER: &str = "tpm2";
 
 const TPM_ST_NO_SESSIONS: u16 = 0x8001;
@@ -29,6 +32,7 @@ const TPM_CC_STARTUP: u32 = 0x0000_0144;
 const TPM_CC_QUOTE: u32 = 0x0000_0158;
 const TPM_CC_FLUSH_CONTEXT: u32 = 0x0000_0165;
 const TPM_CC_PCR_READ: u32 = 0x0000_017E;
+const TPM_CC_PCR_EXTEND: u32 = 0x0000_0182;
 const TPM_RH_ENDORSEMENT: u32 = 0x4000_000B;
 const TPM_RS_PW: u32 = 0x4000_0009;
 const TPM_ALG_ECC: u16 = 0x0023;
@@ -56,6 +60,8 @@ pub enum TpmError {
     Verify(&'static str),
     #[error("invalid PCR selection")]
     BadPcr,
+    #[error("cell evidence shows tampering: {0}")]
+    Tamper(String),
     #[error("json: {0}")]
     Json(#[from] serde_json::Error),
 }
@@ -400,6 +406,34 @@ pub fn quote<T: Transport + ?Sized>(
     }
     let (handle, x, y) = create_ak(t)?;
     let result = (|| {
+        // PCRs that change at runtime (IMA's PCR 10) can move between PCR_Read and Quote:
+        // retry until the values we report hash to the digest the TPM signed.
+        for attempt in 0..5 {
+            let q = quote_once(t, handle, pcrs, report_data, &x, &y)?;
+            let attest = unhex(&q.attest)?;
+            let mut h = Sha256::new();
+            for (_, v) in &q.pcrs {
+                h.update(unhex(v)?);
+            }
+            if attest_pcr_digest(&attest)? == h.finalize().as_slice() || attempt == 4 {
+                return Ok(q);
+            }
+        }
+        unreachable!("loop returns on its last attempt")
+    })();
+    flush(t, handle);
+    result
+}
+
+fn quote_once<T: Transport + ?Sized>(
+    t: &mut T,
+    handle: u32,
+    pcrs: &[u8],
+    report_data: &[u8],
+    x: &[u8],
+    y: &[u8],
+) -> Result<TpmQuote> {
+    {
         let values = read_pcrs(t, pcrs)?;
         let nonce = Sha256::digest(report_data);
         let mut cmd = Cmd::new(TPM_ST_SESSIONS, TPM_CC_QUOTE);
@@ -418,16 +452,45 @@ pub fn quote<T: Transport + ?Sized>(
         let sig_r = r.tpm2b()?.to_vec();
         let sig_s = r.tpm2b()?.to_vec();
         Ok(TpmQuote {
-            ak_x: hex(&x),
-            ak_y: hex(&y),
+            ak_x: hex(x),
+            ak_y: hex(y),
             attest: hex(&attest),
             sig_r: hex(&sig_r),
             sig_s: hex(&sig_s),
             pcrs: values.into_iter().map(|(i, v)| (i, hex(&v))).collect(),
         })
-    })();
-    flush(t, handle);
-    result
+    }
+}
+
+/// PCR digest inside a `TPMS_ATTEST` quote structure.
+fn attest_pcr_digest(attest: &[u8]) -> Result<Vec<u8>> {
+    let mut r = Rd::new(attest);
+    let _magic = r.u32()?;
+    let _type = r.u16()?;
+    let _signer = r.tpm2b()?;
+    let _extra = r.tpm2b()?;
+    let _clock = r.take(17)?;
+    let _firmware = r.take(8)?;
+    let count = r.u32()?;
+    for _ in 0..count {
+        let _alg = r.u16()?;
+        let size = r.u8()? as usize;
+        r.take(size)?;
+    }
+    Ok(r.tpm2b()?.to_vec())
+}
+
+/// TPM2_PCR_Extend of one SHA-256 digest (what the kernel does for IMA; used by tests and
+/// simulators, a cell never extends PCRs).
+pub fn pcr_extend<T: Transport + ?Sized>(t: &mut T, pcr: u8, digest: &[u8; 32]) -> Result<()> {
+    if pcr >= 24 {
+        return Err(TpmError::BadPcr);
+    }
+    let mut cmd = Cmd::new(TPM_ST_SESSIONS, TPM_CC_PCR_EXTEND);
+    cmd.u32(pcr as u32).password_auth();
+    cmd.u32(1).u16(TPM_ALG_SHA256).raw(digest);
+    call(t, cmd.finish())?;
+    Ok(())
 }
 
 // --------------------------------------------------------------------------- verification
@@ -520,11 +583,11 @@ pub fn parse_pcr_list(raw: &str) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn unhex(s: &str) -> Result<Vec<u8>> {
+pub(crate) fn unhex(s: &str) -> Result<Vec<u8>> {
     if !s.len().is_multiple_of(2) {
         return Err(TpmError::Malformed("hex length"));
     }
