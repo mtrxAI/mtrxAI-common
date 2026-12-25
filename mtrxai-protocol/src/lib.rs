@@ -1,5 +1,6 @@
 //! Shared lobby wire protocol types and ranking helpers.
 
+pub mod cell_report;
 mod peer;
 mod presence;
 mod protocol;

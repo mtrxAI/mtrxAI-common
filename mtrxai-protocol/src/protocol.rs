@@ -164,5 +164,12 @@ pub enum ProtocolMessage {
     PeerBanned {
         peer_id: String,
         report_count: u32,
+        /// Why the lobby blocked the peer, e.g. `cell_tampered` (absent for report bans).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
+    /// An admin lifted a block: peers that blocked `peer_id` because of the lobby unblock it.
+    PeerUnbanned {
+        peer_id: String,
     },
 }
