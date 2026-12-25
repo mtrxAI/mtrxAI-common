@@ -72,6 +72,75 @@ pub struct BlockedPeersResponse {
     pub peers: Vec<BlockedPeer>,
 }
 
+// ---------------------------------------------------------------------------------------------
+// Official icell builds
+// ---------------------------------------------------------------------------------------------
+
+/// `GET` the executables of every official icell release ([`CellBuildsResponse`]).
+pub const CELL_BUILDS_PATH: &str = "/api/public/cell-builds";
+/// The cell's own executable (`/usr/local/bin/mtrxai-icell` in the image).
+pub const CELL_COMPONENT_ICELL: &str = "mtrxai-icell";
+/// The inference engine (`/app/llama-server` in the image).
+pub const CELL_COMPONENT_LLAMA: &str = "llama-server";
+
+/// Which component a measured path belongs to (by file name), if any.
+pub fn cell_component_of(path: &str) -> Option<&'static str> {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    match name {
+        CELL_COMPONENT_ICELL => Some(CELL_COMPONENT_ICELL),
+        CELL_COMPONENT_LLAMA => Some(CELL_COMPONENT_LLAMA),
+        _ => None,
+    }
+}
+
+/// One executable of an official icell image, as measured by IMA (SHA-256, lowercase hex).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CellBuildFile {
+    pub component: String,
+    pub sha256: String,
+}
+
+/// What the icell release CI writes for each image (`cell_build.json`) and the lobby stores.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CellBuildManifest {
+    pub version: String,
+    /// `cpu` or `cuda`.
+    pub variant: String,
+    /// `amd64` or `arm64`.
+    pub arch: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_sha: Option<String>,
+    /// Image the files were measured in (`repo:tag` or digest).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    pub files: Vec<CellBuildFile>,
+}
+
+/// One accepted executable, with the release it comes from.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CellBuild {
+    pub component: String,
+    pub sha256: String,
+    pub version: String,
+    pub variant: String,
+    pub arch: String,
+}
+
+/// Executables of official icell releases that are not revoked.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CellBuildsResponse {
+    pub builds: Vec<CellBuild>,
+}
+
+impl CellBuildsResponse {
+    /// The official build that `sha256` of `component` comes from.
+    pub fn find(&self, component: &str, sha256: &str) -> Option<&CellBuild> {
+        self.builds
+            .iter()
+            .find(|b| b.component == component && b.sha256.eq_ignore_ascii_case(sha256))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,5 +151,29 @@ mod tests {
         assert_ne!(a, relay_signed_bytes("p2", "00", b"{}"));
         assert_ne!(a, relay_signed_bytes("p1", "01", b"{}"));
         assert!(a.ends_with(b"|{}"));
+    }
+
+    #[test]
+    fn components_are_recognised_by_file_name() {
+        assert_eq!(
+            cell_component_of("/usr/local/bin/mtrxai-icell"),
+            Some(CELL_COMPONENT_ICELL)
+        );
+        assert_eq!(
+            cell_component_of("/app/llama-server"),
+            Some(CELL_COMPONENT_LLAMA)
+        );
+        assert_eq!(cell_component_of("/tmp/llama-server.bak"), None);
+        let list = CellBuildsResponse {
+            builds: vec![CellBuild {
+                component: CELL_COMPONENT_LLAMA.into(),
+                sha256: "ab".repeat(32),
+                version: "0.7.0".into(),
+                variant: "cpu".into(),
+                arch: "amd64".into(),
+            }],
+        };
+        assert!(list.find(CELL_COMPONENT_LLAMA, &"AB".repeat(32)).is_some());
+        assert!(list.find(CELL_COMPONENT_ICELL, &"ab".repeat(32)).is_none());
     }
 }
