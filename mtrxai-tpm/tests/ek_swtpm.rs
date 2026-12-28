@@ -77,20 +77,31 @@ fn setup(state: &Path, args: &[&str]) {
         ),
     )
     .unwrap();
-    let out = Command::new("swtpm_setup")
-        .args(["--tpm2", "--tpmstate"])
-        .arg(state)
-        .arg("--config")
-        .arg(&setup_conf)
-        .args(args)
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
+    // swtpm_setup 0.7 starts swtpm twice and sometimes fails because the first one still holds
+    // the lock on the state. That is a race inside the tool, so only that failure is retried.
+    for attempt in 1..=5 {
+        let out = Command::new("swtpm_setup")
+            .args(["--tpm2", "--overwrite", "--tpmstate"])
+            .arg(state)
+            .arg("--config")
+            .arg(&setup_conf)
+            .args(args)
+            .output()
+            .unwrap();
+        if out.status.success() {
+            return;
+        }
+        let log = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            attempt < 5 && log.contains("Could not lock access to lockfile"),
+            "{log}"
+        );
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 
 fn start(args: &[&str]) -> Option<Swtpm> {
