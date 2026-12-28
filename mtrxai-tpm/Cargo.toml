@@ -10,3 +10,26 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
 thiserror = "2"
+
+# `ek-verify` (the lobby): certificate chains of TPM manufacturers and MakeCredential.
+aes = { version = "0.8", optional = true }
+cfb-mode = { version = "0.8", optional = true }
+getrandom = { version = "0.3", optional = true }
+hmac = { version = "0.12", optional = true }
+p384 = { version = "0.13", features = ["ecdsa"], optional = true }
+p521 = { version = "0.13", features = ["ecdsa"], optional = true }
+rsa = { version = "0.9", features = ["sha2"], optional = true }
+x509-parser = { version = "0.18", optional = true }
+
+[features]
+ek-verify = [
+    "dep:aes",
+    "dep:cfb-mode",
+    "dep:getrandom",
+    "dep:hmac",
+    "dep:p384",
+    "dep:p521",
+    "dep:rsa",
+    "dep:x509-parser",
+    "p256/ecdh",
+]
