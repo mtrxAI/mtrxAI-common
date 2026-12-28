@@ -21,6 +21,10 @@ use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 
 pub mod challenge;
+pub mod ek;
+#[cfg(feature = "ek-verify")]
+pub mod ek_verify;
+pub mod enroll;
 pub mod ima;
 
 pub const PROVIDER: &str = "tpm2";
