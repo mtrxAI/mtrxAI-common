@@ -1,4 +1,6 @@
+pub mod ledger;
 pub mod peer_auth;
+pub mod usage_receipt;
 
 /// Official allowlisted mtrxAI client build attestation.
 pub const ATTESTATION_MTRXAI_BUILD: u64 = 1 << 0;

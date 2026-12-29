@@ -10,6 +10,8 @@ pub const MODELS_UNLOAD_PATH: &str = "/mtrxai/v1/models/unload";
 pub const MODELS_DELETE_PATH: &str = "/mtrxai/v1/models/delete";
 /// Sealed inference: body is an `mtrxai-sealed` envelope only the cell can open.
 pub const SEALED_PATH: &str = "/mtrxai/v1/sealed";
+/// Fresh, nonce-bound evidence about the cell (see [`AttestChallenge`]).
+pub const ATTEST_PATH: &str = "/mtrxai/v1/attest";
 
 pub mod paths {
     pub fn pull_job(job_id: &str) -> String {
@@ -74,6 +76,33 @@ pub struct CellE2eeInfo {
     /// Unix time after which the key is rotated out (a grace period follows).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<u64>,
+    /// Path for fresh attestation challenges, when the cell has hardware evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attest_path: Option<String>,
+}
+
+/// Body of `POST /mtrxai/v1/attest`. Inference-authorised (it is part of sending a prompt).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AttestChallenge {
+    /// 32 random bytes chosen by the consumer, hex.
+    pub nonce: String,
+    /// Key the consumer is about to seal to; the cell answers for that key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_id: Option<String>,
+}
+
+/// Answer to [`AttestChallenge`]. For `provider = "tpm2"` the evidence is the base64 JSON of
+/// `mtrxai_tpm::challenge::ChallengeEvidence`: a quote over the boot PCRs plus IMA PCR 10
+/// with `extraData = SHA-256("mtrxai-icell-challenge-v1" || report_data || nonce)`, and the
+/// IMA log. For TEE providers `inblob = SHA-512` of that same data.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AttestResponse {
+    pub key_id: String,
+    /// X25519 public key, base64 (the key `report_data` commits to).
+    pub public_key: String,
+    pub attestation: CellAttestation,
+    /// Unix time the evidence was produced (informational; freshness comes from the nonce).
+    pub issued_at: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -22,12 +22,12 @@ jobs:
         run: cargo fmt --check
 
       - name: clippy
-        run: cargo clippy --all-targets
+        run: cargo clippy --all-targets --all-features
 
       - name: Install software TPM (mtrxai-tpm end-to-end tests)
-        run: sudo apt-get update -q && sudo apt-get install -y -q swtpm
+        run: sudo apt-get update -q && sudo apt-get install -y -q swtpm swtpm-tools
 
       - name: Test common crates
         env:
           MTRXAI_REQUIRE_SWTPM: "1"
-        run: cargo test
+        run: cargo test --all-features

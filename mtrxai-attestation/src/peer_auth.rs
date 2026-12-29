@@ -84,6 +84,29 @@ pub fn verify_peer_auth_signature(
         .map_err(|_| PeerAuthError::VerificationFailed)
 }
 
+/// Sign arbitrary bytes with the peer key (hex signature). Callers must put a domain
+/// separator in `message` so a signature cannot be reused for another purpose.
+pub fn sign_peer_message(signing_key: &SigningKey, message: &[u8]) -> String {
+    hex::encode(signing_key.sign(message).to_bytes())
+}
+
+/// Verify a [`sign_peer_message`] signature.
+pub fn verify_peer_message(
+    public_key_hex: &str,
+    message: &[u8],
+    signature_hex: &str,
+) -> Result<(), PeerAuthError> {
+    let verifying_key = verifying_key_from_hex(public_key_hex)?;
+    let sig_bytes = hex::decode(signature_hex.trim())
+        .map_err(|e| PeerAuthError::InvalidSignature(e.to_string()))?;
+    let sig_array: [u8; 64] = sig_bytes
+        .try_into()
+        .map_err(|_| PeerAuthError::InvalidSignature("expected 64-byte signature".into()))?;
+    verifying_key
+        .verify(message, &Signature::from_bytes(&sig_array))
+        .map_err(|_| PeerAuthError::VerificationFailed)
+}
+
 pub fn verify_peer_auth(
     proof: &PeerAuthProof,
     expected_peer_id: &Uuid,
@@ -147,5 +170,17 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err, PeerAuthError::TimestampInvalid);
+    }
+
+    #[test]
+    fn peer_message_signatures_round_trip() {
+        let (seed, public) = generate_peer_keypair_hex();
+        let key = signing_key_from_seed_hex(&seed).unwrap();
+        let sig = sign_peer_message(&key, b"ctx|hello");
+        assert!(verify_peer_message(&public, b"ctx|hello", &sig).is_ok());
+        assert_eq!(
+            verify_peer_message(&public, b"ctx|other", &sig),
+            Err(PeerAuthError::VerificationFailed)
+        );
     }
 }
